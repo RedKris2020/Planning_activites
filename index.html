@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Planning des activités - Département Études & Recherche</title>
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- SheetJS (XLSX) pour export Excel -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* ========== THEMES ========== */
+        body.theme-light {
+            background: #f0f2f5;
+            color: #1a2c3e;
+        }
+        body.theme-light .app-container, body.theme-light .modal-card {
+            background: white;
+        }
+        body.theme-light .sidebar {
+            background: #1a2c3e;
+        }
+        body.theme-light .stats-panel, body.theme-light .members-management {
+            background: #eef3f7;
+        }
+        body.theme-light .stat-card, body.theme-light .chart-card {
+            background: white;
+        }
+        body.theme-light .grid-table th {
+            background: #eef3fa;
+        }
+
+        body.theme-dark {
+            background: #1a1a2e;
+            color: #e0e0e0;
+        }
+        body.theme-dark .app-container, body.theme-dark .modal-card {
+            background: #16213e;
+        }
+        body.theme-dark .sidebar {
+            background: #0f3460;
+        }
+        body.theme-dark .stats-panel, body.theme-dark .members-management {
+            background: #0f3460;
+        }
+        body.theme-dark .stat-card, body.theme-dark .chart-card {
+            background: #1a2a4f;
+            color: #c4d3f0;
+        }
+        body.theme-dark .grid-table th {
+            background: #0a1a3a;
+        }
+        body.theme-dark .grid-table td {
+            background-color: #16213e;
+            border-color: #2c3e5c;
+        }
+        body.theme-dark .activity-card {
+            background: #1a2a4f;
+        }
+        body.theme-dark .data-table th {
+            background: #0a1a3a;
+        }
+
+        body.theme-blue {
+            background: #d4e6f1;
+            color: #1a3a5c;
+        }
+        body.theme-blue .app-container {
+            background: #e8f4fd;
+        }
+        body.theme-blue .sidebar {
+            background: #1a5d7a;
+        }
+
+        body.theme-green {
+            background: #d5e8d4;
+            color: #2d4a2d;
+        }
+        body.theme-green .app-container {
+            background: #eaf7ea;
+        }
+        body.theme-green .sidebar {
+            background: #2d6a2d;
+        }
+
+        body {
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 12px;
+            transition: background 0.3s, color 0.3s;
+        }
+
+        .app-layout {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: 260px;
+            color: white;
+            padding: 20px 0;
+            transition: background 0.3s;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .sidebar-logo {
+            padding: 0 20px 20px 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+            margin-bottom: 20px;
+        }
+        .sidebar-logo h2 { font-size: 1rem; font-weight: 600; }
+        .sidebar-logo p { font-size: 0.65rem; opacity: 0.7; margin-top: 5px; }
+        .sidebar-nav {
+            list-style: none;
+            flex: 1;
+        }
+        .sidebar-nav li {
+            padding: 12px 20px;
+            cursor: pointer;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.8rem;
+        }
+        .sidebar-nav li:hover { background: rgba(255,255,255,0.1); }
+        .sidebar-nav li.active { background: rgba(255,255,255,0.2); border-left: 3px solid #f39c12; }
+        .logout-sidebar {
+            margin: 20px;
+        }
+        .logout-sidebar button {
+            width: 100%;
+            background: #6c757d;
+            color: white;
+            border: none;
+            padding: 8px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-family: 'Consolas', monospace;
+        }
+
+        .main-content {
+            flex: 1;
+            padding: 20px;
+            overflow-x: auto;
+        }
+
+        .page { display: none; }
+        .page.active { display: block; }
+
+        .app-container {
+            max-width: 1600px;
+            margin: 0 auto;
+            border-radius: 20px;
+            padding: 16px 20px 24px 20px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 10px;
+            border-bottom: 2px solid #e0e4e8;
+            padding-bottom: 12px;
+        }
+        h1 { font-size: 1.3rem; color: #1a5d7a; }
+        body.theme-dark h1 { color: #6c9ebf; }
+
+        .action-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 20px;
+            background: #f7f9fc;
+            padding: 10px 14px;
+            border-radius: 40px;
+        }
+        body.theme-dark .action-bar { background: #0f3460; }
+        button {
+            padding: 8px 16px;
+            border-radius: 30px;
+            border: none;
+            cursor: pointer;
+            font-family: 'Consolas', monospace;
+            font-size: 0.7rem;
+            font-weight: 600;
+            transition: 0.2s;
+        }
+        .btn-primary { background: #1a5d7a; color: white; }
+        .btn-danger { background: #b91c1c; color: white; }
+        .btn-success { background: #2d6a4f; color: white; }
+        .btn-warning { background: #f39c12; color: #2c3e50; }
+        .btn-secondary { background: #6c757d; color: white; }
+        .btn-sm { padding: 4px 10px; font-size: 0.65rem; }
+        
+        .stats-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            align-items: center;
+        }
+        .stat-card {
+            border-radius: 14px;
+            padding: 8px 14px;
+            text-align: center;
+            min-width: 90px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            background: white;
+        }
+        body.theme-dark .stat-card { background: #1a2a4f; }
+        .stat-number { font-size: 1.3rem; font-weight: bold; }
+        .warning-badge {
+            background: #fee2e2;
+            color: #b91c1c;
+            padding: 5px 12px;
+            border-radius: 30px;
+            font-weight: bold;
+        }
+        .members-management {
+            border-radius: 16px;
+            padding: 12px 16px;
+            margin-bottom: 18px;
+            border: 1px solid #dce5ec;
+            background: #eef3f7;
+        }
+        body.theme-dark .members-management { background: #0f3460; }
+        .member-input-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+        .member-input-group input {
+            padding: 6px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 30px;
+            font-family: 'Consolas', monospace;
+            flex: 1;
+        }
+        .member-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 8px;
+        }
+        .member-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #eef2fa;
+            padding: 5px 12px;
+            border-radius: 40px;
+        }
+        body.theme-dark .member-item { background: #1a2a4f; }
+        .member-color-box { width: 12px; height: 12px; border-radius: 12px; }
+        .delete-member-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: #b91c1c;
+            margin-left: 5px;
+            font-weight: bold;
+        }
+        .members-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 18px;
+            padding: 8px 0;
+        }
+        .member-chip {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #f1f5f9;
+            padding: 4px 12px;
+            border-radius: 40px;
+        }
+        .planning-grid { overflow-x: auto; border-radius: 16px; border: 1px solid #dce5ec; }
+        .grid-table {
+            min-width: 1000px;
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.7rem;
+        }
+        .grid-table th, .grid-table td {
+            border: 1px solid #e2e8f0;
+            padding: 6px 5px;
+            vertical-align: top;
+        }
+        .grid-table th {
+            padding: 10px 6px;
+            font-weight: 700;
+        }
+        .grid-table th.weekend-header { background: #f0e6d2; color: #8b6914; }
+        .grid-table td.weekend-cell { background-color: #fffaf0; }
+        body.theme-dark .grid-table th.weekend-header { background: #4a3a1a; color: #d4a520; }
+        body.theme-dark .grid-table td.weekend-cell { background-color: #3a2a1a; }
+        .member-col {
+            font-weight: 600;
+            text-align: center;
+            width: 100px;
+            position: sticky;
+            left: 0;
+            background-color: inherit;
+        }
+        .activity-card {
+            margin-bottom: 6px;
+            padding: 5px 6px;
+            border-radius: 10px;
+            border-left: 3px solid;
+            cursor: pointer;
+            transition: 0.1s;
+        }
+        .activity-card.overdue { background: #ffe6e6; }
+        .activity-card.completed { background: #e0f2e8; opacity: 0.85; }
+        .activity-card.completed .activity-title { text-decoration: line-through; }
+        .activity-title { font-weight: 700; display: block; }
+        .empty-cell-msg { text-align: center; padding: 8px 0; font-style: italic; color: #b9cad6; }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            font-size: 0.7rem;
+        }
+        .data-table th, .data-table td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        .data-table th { background: #eef3fa; font-weight: bold; }
+        body.theme-dark .data-table th { background: #0a1a3a; }
+        .charts-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            margin: 20px 0;
+        }
+        .chart-card {
+            flex: 1;
+            min-width: 250px;
+            border-radius: 16px;
+            padding: 15px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            background: white;
+        }
+        body.theme-dark .chart-card { background: #1a2a4f; }
+        canvas { max-height: 220px; width: 100%; }
+        
+        .custom-fields-section {
+            margin: 15px 0;
+            padding: 12px;
+            border: 1px dashed #aaa;
+            border-radius: 12px;
+            background: #f9f9f9;
+        }
+        body.theme-dark .custom-fields-section { background: #0f2a3a; }
+        .custom-field-item {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+            background: white;
+            padding: 8px;
+            border-radius: 12px;
+        }
+        body.theme-dark .custom-field-item { background: #1a2a4f; }
+        .custom-field-item select, .custom-field-item input {
+            padding: 6px 10px;
+            border-radius: 20px;
+            border: 1px solid #ccc;
+            font-family: 'Consolas', monospace;
+        }
+        .field-key { flex: 2; min-width: 120px; }
+        .field-value { flex: 3; min-width: 150px; }
+        .field-type { flex: 1; min-width: 100px; }
+        .remove-cf-btn { background: #b91c1c; color: white; padding: 4px 10px; border-radius: 20px; cursor: pointer; }
+        .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        .modal-card {
+            max-width: 700px;
+            width: 90%;
+            border-radius: 24px;
+            padding: 20px;
+            max-height: 90vh;
+            overflow-y: auto;
+            background: white;
+        }
+        body.theme-dark .modal-card { background: #16213e; }
+        .modal-card input, .modal-card select, .modal-card textarea {
+            width: 100%;
+            padding: 8px;
+            margin: 5px 0 12px;
+            border-radius: 16px;
+            border: 1px solid #ccc;
+            font-family: 'Consolas', monospace;
+        }
+        .form-row { display: flex; gap: 10px; flex-wrap: wrap; }
+        .form-row > div { flex: 1; }
+        .modal-buttons { display: flex; gap: 10px; justify-content: flex-end; margin-top: 15px; }
+
+        .login-overlay {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+        }
+        .login-card {
+            background: white;
+            padding: 30px;
+            border-radius: 30px;
+            width: 90%;
+            max-width: 380px;
+            text-align: center;
+        }
+        body.theme-dark .login-card { background: #16213e; }
+        .login-card input {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 30px;
+            border: 1px solid #cbd5e1;
+        }
+        .login-card button {
+            width: 100%;
+            padding: 12px;
+            background: #1a5d7a;
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+        }
+        .login-error { color: #b91c1c; margin-top: 10px; }
+
+        footer { margin-top: 20px; text-align: center; font-size: 0.6rem; color: #6f8faa; }
+        .themes-section {
+            margin-top: 24px;
+            padding-top: 16px;
+            border-top: 1px solid #e0e4e8;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        .theme-btn { padding: 6px 16px; border-radius: 30px; cursor: pointer; }
+        .empty-members-msg {
+            text-align: center;
+            padding: 20px;
+            font-style: italic;
+            background: #f9f2e0;
+            border-radius: 16px;
+            margin-top: 15px;
+        }
+        body.theme-dark .empty-members-msg { background: #2a3a5a; }
+        .firebase-status {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+            font-size: 10px;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 20px;
+            z-index: 1000;
+        }
+        .firebase-status.connected { background: #2d6a4f; }
+        .firebase-status.disconnected { background: #b91c1c; }
+    </style>
+</head>
+<body>
+<div id="loginOverlay" class="login-overlay">
+    <div class="login-card">
+        <h2>🔐 Accès Planning</h2>
+        <input type="text" id="loginUsername" placeholder="Nom d'utilisateur">
+        <input type="password" id="loginPassword" placeholder="Mot de passe">
+        <button id="loginBtn">Se connecter</button>
+        <div id="loginError" class="login-error"></div>
+        <div style="margin-top: 15px; font-size: 0.7rem;"> </div>
+        <div style="margin-top: 10px; font-size: 0.65rem; color: #6c757d;"> </div>
+    </div>
+</div>
+
+<div class="app-layout" id="appLayout" style="display: none;">
+    <div class="sidebar">
+        <div>
+            <div class="sidebar-logo">
+                <h2>DÉPARTEMENT</h2>
+                <p>Études & Recherche</p>
+            </div>
+            <ul class="sidebar-nav">
+                <li data-page="planning" class="active"><span>📅</span> <span>Planning des activités</span></li>
+                <li data-page="clients"><span>🏢</span> <span>Activités Département</span></li>
+            </ul>
+        </div>
+        <div class="logout-sidebar">
+            <button id="logoutBtnSidebar">🚪 Déconnexion</button>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <!-- PAGE PLANNING -->
+        <div id="pagePlanning" class="page active">
+            <div class="app-container">
+                <div class="header">
+                    <h1>Planning des activités</h1>
+                    <div class="team-badge">🏛️ Département des Études & Recherche</div>
+                </div>
+                <div class="action-bar">
+                    <div class="nav-week">
+                        <button id="prevWeekBtn">◀ Semaine préc.</button>
+                        <span id="weekRangeLabel" class="current-week"></span>
+                        <button id="nextWeekBtn">Semaine suiv. ▶</button>
+                    </div>
+                    <div style="display: flex; gap: 10px;">
+                        <button id="exportBtn" class="btn-success">💾 Exporter HTML</button>
+                        <button id="resetBtn" class="btn-danger">🗑️ Réinitialiser</button>
+                        <button id="openModalBtn" class="btn-primary">+ Nouvelle activité</button>
+                    </div>
+                </div>
+                <div class="stats-panel" style="border-radius:16px; padding:12px 16px; margin-bottom:20px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:15px;">
+                    <div class="stats-grid" id="statsGrid"></div>
+                    <div id="alertWarning" class="warning-badge">⚠️ 0 activité en retard</div>
+                </div>
+                <div class="members-management">
+                    <div class="members-title">👥 Gestion des membres (Ajoutez vos propres membres)</div>
+                    <div class="member-input-group">
+                        <input type="text" id="newMemberName" placeholder="Nom du nouveau membre">
+                        <button id="addMemberBtn" class="btn-primary">+ Ajouter</button>
+                    </div>
+                    <div id="memberListContainer" class="member-list"></div>
+                </div>
+                <div class="members-legend" id="membersLegend"></div>
+                <div class="planning-grid">
+                    <table class="grid-table" id="planningTable">
+                        <thead id="tableHeader"></thead>
+                        <tbody id="tableBody"></tbody>
+                    </table>
+                </div>
+                <div class="themes-section">
+                    <button class="theme-btn theme-light-btn" data-theme="light">🎨 Clair</button>
+                    <button class="theme-btn theme-dark-btn" data-theme="dark">🌙 Foncé</button>
+                    <button class="theme-btn theme-blue-btn" data-theme="blue">💙 Bleu</button>
+                    <button class="theme-btn theme-green-btn" data-theme="green">💚 Vert</button>
+                </div>
+                <footer>⚡ Planning 7 jours • Cliquez sur une activité pour modifier/valider</footer>
+            </div>
+        </div>
+
+        <!-- PAGE ACTIVITÉS DÉPARTEMENT -->
+        <div id="pageClients" class="page">
+            <div class="app-container">
+                <div class="header">
+                    <h1>🏢 Activités Département</h1>
+                    <div class="btn-group">
+                        <button id="openClientModalBtn" class="btn-primary">+ Nouvelle activité client</button>
+                        <button id="exportClientExcelBtn" class="btn-success">📊 Exporter Excel</button>
+                        <button id="exportClientHtmlBtn" class="btn-secondary">💾 Exporter HTML</button>
+                        <button id="resetClientDataBtn" class="btn-danger">🗑️ Réinitialiser</button>
+                    </div>
+                </div>
+                <div class="stats-grid" id="clientStatsGrid"></div>
+                <div class="charts-row">
+                    <div class="chart-card"><h3>Statuts des projets</h3><canvas id="statusChart"></canvas></div>
+                    <div class="chart-card"><h3>Types d'études</h3><canvas id="typeChart"></canvas></div>
+                    <div class="chart-card"><h3>Type de client</h3><canvas id="clientTypeChart"></canvas></div>
+                </div>
+                <div class="charts-row">
+                    <div class="chart-card"><h3>Délais de réponse (jours)</h3><canvas id="delaisChart"></canvas></div>
+                    <div class="chart-card"><h3>Projets par chef de projet</h3><canvas id="chefChart"></canvas></div>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table class="data-table" id="clientTable">
+                        <thead id="clientTableHead"><tr><th>CLIENT</th><th>PROJETS</th><th>CHEF DE PROJET</th><th>STATUTS</th><th>TYPES</th><th>DATE EFFECTIVE</th><th>DATE REPONSE</th><th>TYPE CLIENT</th><th>DÉLAI (j)</th><th>CHAMPS PERSO</th><th>Actions</th></tr></thead>
+                        <tbody id="clientTableBody"></tbody>
+                    </table>
+                </div>
+                <footer>📊 Suivi des projets clients - Ajoutez des champs personnalisés (texte, date, liste, case à cocher, nombre)</footer>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="firebaseStatus" class="firebase-status disconnected">⚠️ Stockage local uniquement</div>
+
+<!-- MODALE ACTIVITÉ PLANNING -->
+<div id="activityModal" class="modal">
+    <div class="modal-card">
+        <h3 id="modalTitle">➕ Ajouter une activité</h3>
+        <input type="text" id="activityName" placeholder="Nom de l'activité">
+        <select id="activityMember"></select>
+        <input type="date" id="activityDate">
+        <input type="time" id="activityStart" placeholder="Début">
+        <input type="time" id="activityEnd" placeholder="Fin">
+        <textarea id="activityDesc" rows="2" placeholder="Description"></textarea>
+        <div class="checkbox-row"><input type="checkbox" id="activityCompleted"> <label>✅ Réalisée</label></div>
+        <div class="modal-buttons">
+            <button id="deleteActivityBtn" class="btn-danger" style="display: none;">🗑 Supprimer</button>
+            <button id="cancelModalBtn" class="cancel-btn">Annuler</button>
+            <button id="confirmActivityBtn" class="btn-primary">Enregistrer</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODALE ACTIVITÉ CLIENT -->
+<div id="clientModal" class="modal">
+    <div class="modal-card">
+        <h3 id="clientModalTitle">➕ Activité client</h3>
+        <div class="form-row"><div><input type="text" id="clientName" placeholder="CLIENT (Nom entreprise)"></div><div><input type="text" id="projectName" placeholder="PROJETS (Nom projet)"></div></div>
+        <div class="form-row"><div><input type="text" id="chefProjet" placeholder="CHEF DE PROJET"></div><div><select id="statut"><option value="Réalisé">✅ Réalisé</option><option value="Perdu">❌ Perdu</option><option value="En attente">⏳ En attente</option></select></div></div>
+        <div class="form-row"><div><select id="typeEtude"><option value="Marketing quali">Marketing quali</option><option value="Marketing quanti">Marketing quanti</option><option value="Socioéconomique">Socioéconomique</option><option value="Collecte de données">Collecte de données</option></select></div><div><select id="typeClient"><option value="Ancien client">Ancien client</option><option value="Nouveau client">Nouveau client</option></select></div></div>
+        <div class="form-row"><div><input type="date" id="dateEffective" placeholder="DATE EFFECTIVE"></div><div><input type="date" id="dateReponse" placeholder="DATE REPONSE"></div></div>
+        
+        <div class="custom-fields-section">
+            <label>🔧 Champs personnalisés (Texte, Date, Liste, Case à cocher, Nombre)</label>
+            <div id="customFieldsContainer"></div>
+            <div style="display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap;">
+                <select id="newFieldType" style="width: auto; padding: 6px;">
+                    <option value="text">📝 Texte court</option>
+                    <option value="date">📅 Date</option>
+                    <option value="select">📋 Liste déroulante</option>
+                    <option value="checkbox">✅ Case à cocher</option>
+                    <option value="number">🔢 Nombre</option>
+                </select>
+                <button type="button" id="addCustomFieldBtn" class="btn-primary btn-sm">+ Ajouter un champ</button>
+            </div>
+            <small style="display: block; margin-top: 5px;">💡 Pour une liste déroulante, entrez les options séparées par des virgules (ex: Option1, Option2, Option3)</small>
+        </div>
+        
+        <div class="modal-buttons">
+            <button id="deleteClientBtn" class="btn-danger" style="display: none;">🗑 Supprimer</button>
+            <button id="cancelClientBtn" class="cancel-btn">Annuler</button>
+            <button id="saveClientBtn" class="btn-primary">Enregistrer</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ========== CONFIGURATION FIREBASE (Optionnel - peut rester vide) ==========
+    // La plateforme fonctionne avec localStorage même sans Firebase
+    const firebaseConfig = {
+               apiKey: "AIzaSyAm88cS-uWcYDVKR5VdwuyaoCx05W9FKVA",
+               authDomain: "planning-departement.firebaseapp.com",
+               projectId: "planning-departement",
+               storageBucket: "planning-departement.firebasestorage.app",
+                messagingSenderId: "984658494826",
+               appId: "1:984658494826:web:4be59c4b176f8531f2d113"
+
+    };
+
+    let db = null;
+    let firebaseAvailable = false;
+    let firebaseInitialized = false;
+
+    // Tentative d'initialisation Firebase (optionnelle)
+    try {
+        if (firebaseConfig.apiKey && firebaseConfig.apiKey !== "") {
+            firebase.initializeApp(firebaseConfig);
+            db = firebase.firestore();
+            firebaseAvailable = true;
+            firebaseInitialized = true;
+            document.getElementById("firebaseStatus").innerHTML = "☁️ Synchronisé avec le cloud";
+            document.getElementById("firebaseStatus").className = "firebase-status connected";
+            console.log("Firebase connecté avec succès");
+        } else {
+            console.log("Firebase non configuré - utilisation du stockage local uniquement");
+            document.getElementById("firebaseStatus").innerHTML = "💾 Stockage local uniquement";
+            document.getElementById("firebaseStatus").className = "firebase-status disconnected";
+        }
+    } catch (error) {
+        console.log("Firebase non disponible - utilisation du stockage local:", error.message);
+        document.getElementById("firebaseStatus").innerHTML = "💾 Stockage local uniquement";
+        document.getElementById("firebaseStatus").className = "firebase-status disconnected";
+    }
+
+    // ========== LOGIN ==========
+    const VALID_USERS = { admin: "admin" };
+    let currentUser = null;
+
+    // ========== DONNÉES PLANNING ==========
+    let TEAM_MEMBERS = [];
+    let activities = [];
+    let currentMonday = null;
+    const colorPalette = ["#3b82f6","#f59e0b","#10b981","#ef4444","#8b5cf6","#ec489a","#06b6d4"];
+
+    function getRandomColor(i) { return colorPalette[i % colorPalette.length]; }
+    
+    // Fonctions de sauvegarde Firestore (optionnelles)
+    async function saveToFirestore() {
+        if (!currentUser || !firebaseAvailable || !db) return false;
+        try {
+            await db.collection('users').doc(currentUser).set({
+                members: TEAM_MEMBERS,
+                activities: activities,
+                lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+            return true;
+        } catch (error) {
+            console.error('Erreur sauvegarde Firebase:', error);
+            return false;
+        }
+    }
+    
+    async function loadFromFirestore() {
+        if (!currentUser || !firebaseAvailable || !db) return false;
+        try {
+            const doc = await db.collection('users').doc(currentUser).get();
+            if (doc.exists) {
+                const data = doc.data();
+                TEAM_MEMBERS = data.members || [];
+                activities = data.activities || [];
+                return true;
+            }
+        } catch (error) {
+            console.error('Erreur chargement Firebase:', error);
+        }
+        return false;
+    }
+    
+    // Stockage local (toujours disponible)
+    function saveMembersLocal() { 
+        localStorage.setItem(`planning_members_${currentUser}`, JSON.stringify(TEAM_MEMBERS)); 
+    }
+    function loadMembersLocal() {
+        const s = localStorage.getItem(`planning_members_${currentUser}`);
+        TEAM_MEMBERS = (s && JSON.parse(s)) ? JSON.parse(s) : [];
+    }
+    function saveActivitiesLocal() { 
+        localStorage.setItem(`planning_activities_${currentUser}`, JSON.stringify(activities)); 
+    }
+    function loadActivitiesLocal() {
+        const s = localStorage.getItem(`planning_activities_${currentUser}`);
+        activities = s ? JSON.parse(s) : [];
+    }
+    
+    async function saveMembers() { 
+        saveMembersLocal(); 
+        await saveToFirestore(); 
+    }
+    async function saveActivities() { 
+        saveActivitiesLocal(); 
+        await saveToFirestore(); 
+    }
+    
+    function getMondayFromDate(d) { const dd=new Date(d); dd.setHours(12,0,0,0); const day=dd.getDay(); const diff=(day===0?6:day-1); dd.setDate(dd.getDate()-diff); dd.setHours(0,0,0,0); return dd; }
+    function initCurrentMonday() { currentMonday = getMondayFromDate(new Date()); }
+    function isOverdue(act) { if(act.completed) return false; const today=new Date(); today.setHours(0,0,0,0); const ad=new Date(act.dateStr); ad.setHours(0,0,0,0); return ad<today; }
+    function computeStatsPlanning() { const total=activities.length, completed=activities.filter(a=>a.completed).length, overdue=activities.filter(a=>isOverdue(a)).length, rate=total?Math.round(completed/total*100):0; return {total,completed,overdue,rate}; }
+    function renderStatsPlanning() {
+        const s=computeStatsPlanning();
+        document.getElementById("statsGrid").innerHTML=`<div class="stat-card"><div class="stat-number">${s.total}</div><div>Total</div></div><div class="stat-card"><div class="stat-number">${s.completed}</div><div>✅ Réalisées</div></div><div class="stat-card"><div class="stat-number">${s.rate}%</div><div>Taux</div></div><div class="stat-card"><div class="stat-number">⚠️ ${s.overdue}</div><div>Retard</div></div>`;
+        document.getElementById("alertWarning").innerHTML=s.overdue?`⚠️ ${s.overdue} activité(s) en retard`:`✅ Aucune activité en retard`;
+    }
+    function getWeekDays(m) { let d=[]; for(let i=0;i<7;i++){ let dd=new Date(m); dd.setDate(m.getDate()+i); dd.setHours(12,0,0,0); d.push(dd);} return d; }
+    function formatHeaderDate(d){ return d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',year:'numeric'}).replace('.',''); }
+    function isWeekend(d){ const day=d.getDay(); return day===6||day===0; }
+    
+    function renderPlanning() { 
+        if(!currentMonday) return; 
+        const days=getWeekDays(currentMonday); 
+        const strs=days.map(d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`); 
+        const headers=days.map(d=>formatHeaderDate(d)); 
+        const weekendFlags=days.map(d=>isWeekend(d)); 
+        document.getElementById("tableHeader").innerHTML=`<tr><th>Membre</th>${headers.map((h,i)=>`<th class="${weekendFlags[i]?'weekend-header':''}">${h}</th>`).join('')}</tr>`;
+        const tbody=document.getElementById("tableBody"); 
+        tbody.innerHTML=''; 
+        if(TEAM_MEMBERS.length===0){
+            const tr=tbody.insertRow();
+            const td=tr.insertCell(0);
+            td.colSpan=8;
+            td.className="empty-members-msg";
+            td.innerHTML="👥 Aucun membre pour l'instant. Utilisez 'Gestion des membres' pour ajouter des collaborateurs.";
+            return;
+        }
+        for(const m of TEAM_MEMBERS){ 
+            const tr=tbody.insertRow(); 
+            const tdM=tr.insertCell(0); 
+            tdM.className='member-col'; 
+            tdM.innerHTML=`<div><span style="display:inline-block; width:10px; height:10px; background:${m.color}; border-radius:10px;"></span> ${m.name}</div>`; 
+            for(let i=0;i<days.length;i++){ 
+                const acts=activities.filter(a=>a.memberId===m.id && a.dateStr===strs[i]); 
+                const td=tr.insertCell(i+1); 
+                if(weekendFlags[i]) td.classList.add('weekend-cell'); 
+                if(acts.length===0) td.innerHTML='<div class="empty-cell-msg">—</div>'; 
+                else acts.forEach(act=>{ 
+                    const card=document.createElement('div'); 
+                    card.className='activity-card'; 
+                    if(act.completed) card.classList.add('completed'); 
+                    if(isOverdue(act)&&!act.completed) card.classList.add('overdue'); 
+                    card.style.borderLeftColor=m.color; 
+                    const status=act.completed?'✅':(isOverdue(act)?'⚠️':'🕒'); 
+                    card.innerHTML=`<span class="activity-title">${escapeHtml(act.title)} ${status}</span>${act.startTime?`<span class="activity-time">🕒 ${act.startTime}</span>`:''}`; 
+                    card.onclick=()=>openEditModal(act.id); 
+                    td.appendChild(card); 
+                }); 
+            } 
+        } 
+        renderMemberList(); 
+        renderLegend(); 
+        renderStatsPlanning(); 
+    }
+    
+    function renderMemberList(){ 
+        const container=document.getElementById("memberListContainer"); 
+        container.innerHTML=TEAM_MEMBERS.map(m=>`<div class="member-item"><div class="member-color-box" style="background:${m.color}"></div>${m.name}<button class="delete-member-btn" data-id="${m.id}">🗑️</button></div>`).join(''); 
+        document.querySelectorAll('.delete-member-btn').forEach(btn=>btn.addEventListener('click',async (e)=>{ 
+            const id=btn.getAttribute('data-id'); 
+            TEAM_MEMBERS=TEAM_MEMBERS.filter(m=>m.id!==id); 
+            activities=activities.filter(a=>a.memberId!==id); 
+            await saveMembers(); 
+            await saveActivities(); 
+            updateWeekLabel(); 
+        })); 
+    }
+    function renderLegend(){ 
+        document.getElementById("membersLegend").innerHTML=TEAM_MEMBERS.length ? TEAM_MEMBERS.map(m=>`<div class="member-chip"><div style="background:${m.color}; width:12px; height:12px; border-radius:12px;"></div>${m.name}</div>`).join('') : '<div>Aucun membre - ajoutez-en via le panneau ci-dessus</div>';
+    }
+    function updateWeekLabel(){ 
+        const days=getWeekDays(currentMonday); 
+        document.getElementById("weekRangeLabel").innerHTML=`📆 ${days[0].toLocaleDateString('fr-FR')} → ${days[6].toLocaleDateString('fr-FR')}`; 
+        renderPlanning(); 
+    }
+    function changeWeek(d){ 
+        const nd=new Date(currentMonday); 
+        nd.setDate(currentMonday.getDate()+d*7); 
+        currentMonday=nd; 
+        updateWeekLabel(); 
+    }
+    async function resetAllData(){ 
+        if(confirm("Effacer toutes les données du planning ?")){ 
+            TEAM_MEMBERS=[]; 
+            activities=[]; 
+            await saveMembers(); 
+            await saveActivities(); 
+            initCurrentMonday(); 
+            updateWeekLabel(); 
+            alert("Planning réinitialisé (aucun membre par défaut)."); 
+        } 
+    }
+    function exportHTML(){ 
+        const blob=new Blob([document.documentElement.outerHTML],{type:'text/html'}); 
+        const a=document.createElement('a'); 
+        a.href=URL.createObjectURL(blob); 
+        a.download=`planning_${currentUser}.html`; 
+        a.click(); 
+        URL.revokeObjectURL(blob.href); 
+    }
+    async function addMember(){ 
+        const name=document.getElementById("newMemberName").value.trim(); 
+        if(!name) return; 
+        TEAM_MEMBERS.push({id:"m"+Date.now(),name,color:getRandomColor(TEAM_MEMBERS.length)}); 
+        await saveMembers(); 
+        updateWeekLabel(); 
+        document.getElementById("newMemberName").value=""; 
+    }
+    function escapeHtml(str){ if(!str)return ''; return str.replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m])); }
+    let currentEditId=null;
+    function openEditModal(id){ 
+        const act=activities.find(a=>a.id===id); 
+        if(!act)return; 
+        currentEditId=id; 
+        document.getElementById("activityName").value=act.title; 
+        document.getElementById("activityMember").value=act.memberId; 
+        document.getElementById("activityDate").value=act.dateStr; 
+        document.getElementById("activityStart").value=act.startTime||''; 
+        document.getElementById("activityEnd").value=act.endTime||''; 
+        document.getElementById("activityDesc").value=act.description||''; 
+        document.getElementById("activityCompleted").checked=act.completed||false; 
+        document.getElementById("deleteActivityBtn").style.display="inline-block"; 
+        document.getElementById("modalTitle").innerText="✏️ Modifier activité"; 
+        document.getElementById("activityModal").style.display="flex"; 
+        populateMemberSelect(); 
+    }
+    async function saveActivityFromModal(){ 
+        const title=document.getElementById("activityName").value.trim(); 
+        const memberId=document.getElementById("activityMember").value; 
+        const dateStr=document.getElementById("activityDate").value; 
+        if(!title||!memberId||!dateStr){ alert("Champs obligatoires"); return; } 
+        if(currentEditId){ 
+            const idx=activities.findIndex(a=>a.id===currentEditId); 
+            if(idx!==-1) activities[idx]={...activities[idx],title,memberId,dateStr,startTime:document.getElementById("activityStart").value,endTime:document.getElementById("activityEnd").value,description:document.getElementById("activityDesc").value.trim(),completed:document.getElementById("activityCompleted").checked}; 
+        } else { 
+            activities.push({id:Date.now()+"_"+Math.random().toString(36),title,memberId,dateStr,startTime:document.getElementById("activityStart").value,endTime:document.getElementById("activityEnd").value,description:document.getElementById("activityDesc").value.trim(),completed:document.getElementById("activityCompleted").checked}); 
+        } 
+        await saveActivities(); 
+        closeModalAndRefresh(); 
+    }
+    async function deleteCurrentActivity(){ 
+        if(currentEditId && confirm("Supprimer ?")){ 
+            activities=activities.filter(a=>a.id!==currentEditId); 
+            await saveActivities(); 
+            closeModalAndRefresh(); 
+        } 
+    }
+    function closeModalAndRefresh(){ 
+        document.getElementById("activityModal").style.display="none"; 
+        currentEditId=null; 
+        document.getElementById("deleteActivityBtn").style.display="none"; 
+        document.getElementById("modalTitle").innerText="➕ Ajouter une activité"; 
+        document.getElementById("activityName").value=""; 
+        document.getElementById("activityDate").value=""; 
+        document.getElementById("activityStart").value=""; 
+        document.getElementById("activityEnd").value=""; 
+        document.getElementById("activityDesc").value=""; 
+        document.getElementById("activityCompleted").checked=false; 
+        populateMemberSelect(); 
+        renderPlanning(); 
+    }
+    function populateMemberSelect(){ 
+        const sel=document.getElementById("activityMember"); 
+        sel.innerHTML='<option value="">-- Sélectionner --</option>'; 
+        TEAM_MEMBERS.forEach(m=>{ const opt=document.createElement('option'); opt.value=m.id; opt.innerText=m.name; sel.appendChild(opt); }); 
+    }
+
+    // ========== DONNÉES CLIENTS ==========
+    let clientActivities = [];
+    let statusChart, typeChart, clientTypeChart, delaisChart, chefChart;
+    
+    async function saveClientToFirestore() {
+        if (!currentUser || !firebaseAvailable || !db) return false;
+        try {
+            await db.collection('users').doc(currentUser).set({
+                clientActivities: clientActivities
+            }, { merge: true });
+            return true;
+        } catch (error) {
+            console.error('Erreur sauvegarde clients Firebase:', error);
+            return false;
+        }
+    }
+    
+    async function loadClientFromFirestore() {
+        if (!currentUser || !firebaseAvailable || !db) return false;
+        try {
+            const doc = await db.collection('users').doc(currentUser).get();
+            if (doc.exists && doc.data().clientActivities) {
+                clientActivities = doc.data().clientActivities;
+                return true;
+            }
+        } catch (error) {
+            console.error('Erreur chargement clients Firebase:', error);
+        }
+        return false;
+    }
+    
+    function saveClientLocal() { localStorage.setItem(`client_activities_${currentUser}`, JSON.stringify(clientActivities)); }
+    function loadClientLocal() {
+        const s = localStorage.getItem(`client_activities_${currentUser}`);
+        clientActivities = s ? JSON.parse(s) : [];
+    }
+    async function saveClientData() { saveClientLocal(); await saveClientToFirestore(); }
+    
+    function calculateDelai(de, dr){ if(!de||!dr) return null; return Math.ceil((new Date(dr)-new Date(de))/(1000*60*60*24)); }
+    
+    function renderClientStats(){
+        const total=clientActivities.length, realised=clientActivities.filter(c=>c.statut==="Réalisé").length, perdu=clientActivities.filter(c=>c.statut==="Perdu").length, enAttente=clientActivities.filter(c=>c.statut==="En attente").length;
+        const ancien=clientActivities.filter(c=>c.typeClient==="Ancien client").length, nouveau=clientActivities.filter(c=>c.typeClient==="Nouveau client").length;
+        const delaisMoyen=clientActivities.filter(c=>c.delai!==null).reduce((a,b)=>a+b.delai,0)/(clientActivities.filter(c=>c.delai!==null).length||1);
+        document.getElementById("clientStatsGrid").innerHTML=`<div class="stat-card"><div class="stat-number">${total}</div><div>Total projets</div></div><div class="stat-card"><div class="stat-number">${realised}</div><div>✅ Réalisés</div></div><div class="stat-card"><div class="stat-number">${perdu}</div><div>❌ Perdus</div></div><div class="stat-card"><div class="stat-number">${enAttente}</div><div>⏳ En attente</div></div><div class="stat-card"><div class="stat-number">${Math.round(delaisMoyen)}</div><div>Délai moyen (j)</div></div><div class="stat-card"><div class="stat-number">${ancien}</div><div>Anciens clients</div></div><div class="stat-card"><div class="stat-number">${nouveau}</div><div>Nouveaux clients</div></div>`;
+    }
+    
+    function formatCustomFieldValue(field) {
+        if(field.type === 'checkbox') return field.value === 'true' ? '✅ Oui' : '❌ Non';
+        if(field.type === 'date' && field.value) return new Date(field.value).toLocaleDateString('fr-FR');
+        return field.value || '-';
+    }
+    
+    function renderClientTable(){
+        const tbody=document.getElementById("clientTableBody"); tbody.innerHTML="";
+        clientActivities.forEach(act=>{
+            const row=tbody.insertRow();
+            row.insertCell(0).innerText=act.client; row.insertCell(1).innerText=act.projet; row.insertCell(2).innerText=act.chefProjet;
+            row.insertCell(3).innerHTML=`<span style="color:${act.statut==='Réalisé'?'green':act.statut==='Perdu'?'red':'orange'}">${act.statut}</span>`;
+            row.insertCell(4).innerText=act.typeEtude; row.insertCell(5).innerText=act.dateEffective||"-"; row.insertCell(6).innerText=act.dateReponse||"-";
+            row.insertCell(7).innerText=act.typeClient; row.insertCell(8).innerText=act.delai!==null?act.delai+" j":"-";
+            let customStr = "";
+            if(act.customFields && act.customFields.length){
+                customStr = act.customFields.map(f=>`${f.label}: ${formatCustomFieldValue(f)}`).join(" | ");
+            }
+            row.insertCell(9).innerText=customStr || "-";
+            const cell=row.insertCell(10); const editBtn=document.createElement("button"); editBtn.innerText="✏️"; editBtn.style.marginRight="5px"; editBtn.onclick=()=>openClientModal(act.id);
+            const delBtn=document.createElement("button"); delBtn.innerText="🗑️"; delBtn.onclick=async ()=>{ if(confirm("Supprimer ?")){ clientActivities=clientActivities.filter(c=>c.id!==act.id); await saveClientData(); renderAllClientViews(); } };
+            cell.appendChild(editBtn); cell.appendChild(delBtn);
+        });
+    }
+    
+    function updateCharts(){
+        const statuts={"Réalisé":0,"Perdu":0,"En attente":0}, types={"Marketing quali":0,"Marketing quanti":0,"Socioéconomique":0,"Collecte de données":0}, clientTypes={"Ancien client":0,"Nouveau client":0}, chefMap=new Map(), delaisList=[];
+        clientActivities.forEach(c=>{ statuts[c.statut]++; types[c.typeEtude]++; clientTypes[c.typeClient]++; if(c.delai!==null) delaisList.push(c.delai); chefMap.set(c.chefProjet,(chefMap.get(c.chefProjet)||0)+1); });
+        if(statusChart) statusChart.destroy(); if(typeChart) typeChart.destroy(); if(clientTypeChart) clientTypeChart.destroy(); if(delaisChart) delaisChart.destroy(); if(chefChart) chefChart.destroy();
+        statusChart=new Chart(document.getElementById("statusChart"),{type:'pie',data:{labels:Object.keys(statuts),datasets:[{data:Object.values(statuts),backgroundColor:['#2d6a4f','#b91c1c','#f39c12']}]}});
+        typeChart=new Chart(document.getElementById("typeChart"),{type:'bar',data:{labels:Object.keys(types),datasets:[{label:'Nombre',data:Object.values(types),backgroundColor:'#1a5d7a'}]}});
+        clientTypeChart=new Chart(document.getElementById("clientTypeChart"),{type:'doughnut',data:{labels:Object.keys(clientTypes),datasets:[{data:Object.values(clientTypes),backgroundColor:['#2d6a4f','#f39c12']}]}});
+        const avg=delaisList.length?delaisList.reduce((a,b)=>a+b,0)/delaisList.length:0;
+        delaisChart=new Chart(document.getElementById("delaisChart"),{type:'bar',data:{labels:['Délai moyen'],datasets:[{label:'Jours',data:[avg],backgroundColor:'#b91c1c'}]}});
+        chefChart=new Chart(document.getElementById("chefChart"),{type:'bar',data:{labels:Array.from(chefMap.keys()),datasets:[{label:'Projets',data:Array.from(chefMap.values()),backgroundColor:'#2d6a4f'}]}});
+    }
+    
+    function renderAllClientViews(){ renderClientStats(); renderClientTable(); updateCharts(); }
+    
+    let currentClientId=null;
+    let customFieldCounter=0;
+    
+    function addCustomFieldInput(fieldData=null){
+        const container=document.getElementById("customFieldsContainer");
+        const div=document.createElement("div"); div.className="custom-field-item"; div.setAttribute("data-cfid",customFieldCounter++);
+        const type = fieldData ? fieldData.type : "text";
+        const label = fieldData ? fieldData.label : "";
+        const value = fieldData ? fieldData.value : "";
+        const selectOptions = fieldData ? (fieldData.selectOptions || "") : "";
+        div.innerHTML = `
+            <input type="text" class="field-key" placeholder="Nom du champ" value="${escapeHtml(label)}" style="flex:2;">
+            <select class="field-type" style="flex:1;">
+                <option value="text" ${type==='text'?'selected':''}>📝 Texte</option>
+                <option value="date" ${type==='date'?'selected':''}>📅 Date</option>
+                <option value="select" ${type==='select'?'selected':''}>📋 Liste</option>
+                <option value="checkbox" ${type==='checkbox'?'selected':''}>✅ Case</option>
+                <option value="number" ${type==='number'?'selected':''}>🔢 Nombre</option>
+            </select>
+            <div class="field-value-container" style="flex:3;"></div>
+            <button type="button" class="remove-cf-btn btn-sm">✖</button>
+        `;
+        const valueContainer = div.querySelector('.field-value-container');
+        const typeSelect = div.querySelector('.field-type');
+        const updateValueInput = () => {
+            const newType = typeSelect.value;
+            const currentVal = getCurrentValueFromContainer(valueContainer);
+            valueContainer.innerHTML = getValueInputHtml(newType, currentVal, selectOptions);
+            if(newType === 'select') {
+                const optsInput = valueContainer.querySelector('.select-options');
+                if(optsInput && selectOptions) optsInput.value = selectOptions;
+                const selectEl = valueContainer.querySelector('.field-value');
+                if(selectEl && value) selectEl.value = value;
+            } else if(newType === 'checkbox') {
+                const cb = valueContainer.querySelector('.field-value');
+                if(cb && value === 'true') cb.checked = true;
+            } else {
+                const inp = valueContainer.querySelector('.field-value');
+                if(inp && value) inp.value = value;
+            }
+        };
+        typeSelect.addEventListener('change', updateValueInput);
+        updateValueInput();
+        div.querySelector(".remove-cf-btn").onclick=()=>div.remove();
+        container.appendChild(div);
+    }
+    
+    function getValueInputHtml(type, currentValue, selectOptions) {
+        if(type === 'text') return `<input type="text" class="field-value" placeholder="Valeur" value="${escapeHtml(currentValue)}">`;
+        if(type === 'date') return `<input type="date" class="field-value" value="${currentValue}">`;
+        if(type === 'number') return `<input type="number" class="field-value" placeholder="Valeur numérique" value="${currentValue}">`;
+        if(type === 'checkbox') return `<input type="checkbox" class="field-value" ${currentValue==='true'?'checked':''}> <span>Oui/Non</span>`;
+        if(type === 'select') {
+            return `<div style="display:flex; flex-direction:column; gap:5px;">
+                        <input type="text" class="select-options" placeholder="Options (séparées par virgules)" value="${escapeHtml(selectOptions)}" style="margin-bottom:5px;">
+                        <select class="field-value"><option value="">-- Sélectionner --</option></select>
+                    </div>`;
+        }
+        return `<input type="text" class="field-value" placeholder="Valeur" value="${escapeHtml(currentValue)}">`;
+    }
+    
+    function getCurrentValueFromContainer(container) {
+        const input = container.querySelector('.field-value');
+        if(input && input.type === 'checkbox') return input.checked ? 'true' : 'false';
+        if(input) return input.value;
+        return '';
+    }
+    
+    function collectCustomFields() {
+        const fields = [];
+        document.querySelectorAll("#customFieldsContainer .custom-field-item").forEach(div => {
+            const label = div.querySelector(".field-key").value.trim();
+            if(!label) return;
+            const type = div.querySelector(".field-type").value;
+            let value = "";
+            let selectOptions = "";
+            if(type === 'select') {
+                const optsInput = div.querySelector('.select-options');
+                const select = div.querySelector('.field-value');
+                selectOptions = optsInput ? optsInput.value : "";
+                value = select ? select.value : "";
+            } else if(type === 'checkbox') {
+                const cb = div.querySelector('.field-value');
+                value = cb && cb.checked ? 'true' : 'false';
+            } else {
+                const valInput = div.querySelector('.field-value');
+                value = valInput ? valInput.value : "";
+            }
+            fields.push({ label, type, value, selectOptions });
+        });
+        return fields;
+    }
+    
+    function openClientModal(id=null){
+        currentClientId=id;
+        const container=document.getElementById("customFieldsContainer"); container.innerHTML="";
+        if(id){ const act=clientActivities.find(c=>c.id===id); if(act){
+            document.getElementById("clientName").value=act.client; document.getElementById("projectName").value=act.projet; document.getElementById("chefProjet").value=act.chefProjet; document.getElementById("statut").value=act.statut; document.getElementById("typeEtude").value=act.typeEtude; document.getElementById("typeClient").value=act.typeClient; document.getElementById("dateEffective").value=act.dateEffective||""; document.getElementById("dateReponse").value=act.dateReponse||"";
+            if(act.customFields) act.customFields.forEach(f=>addCustomFieldInput(f));
+            document.getElementById("clientModalTitle").innerText="✏️ Modifier activité"; document.getElementById("deleteClientBtn").style.display="inline-block";
+        } } else { 
+            document.getElementById("clientName").value=""; document.getElementById("projectName").value=""; document.getElementById("chefProjet").value=""; document.getElementById("statut").value="En attente"; document.getElementById("typeEtude").value="Marketing quali"; document.getElementById("typeClient").value="Ancien client"; document.getElementById("dateEffective").value=""; document.getElementById("dateReponse").value=""; document.getElementById("clientModalTitle").innerText="➕ Activité client"; document.getElementById("deleteClientBtn").style.display="none";
+        }
+        document.getElementById("clientModal").style.display="flex";
+    }
+    
+    async function saveClientFromModal(){
+        const client=document.getElementById("clientName").value.trim(), projet=document.getElementById("projectName").value.trim(), chefProjet=document.getElementById("chefProjet").value.trim();
+        if(!client||!projet||!chefProjet){ alert("Remplissez CLIENT, PROJETS et CHEF DE PROJET"); return; }
+        const statut=document.getElementById("statut").value, typeEtude=document.getElementById("typeEtude").value, typeClient=document.getElementById("typeClient").value, dateEffective=document.getElementById("dateEffective").value, dateReponse=document.getElementById("dateReponse").value, delai=calculateDelai(dateEffective,dateReponse);
+        const customFields = collectCustomFields();
+        if(currentClientId){ const idx=clientActivities.findIndex(c=>c.id===currentClientId); if(idx!==-1) clientActivities[idx]={...clientActivities[idx],client,projet,chefProjet,statut,typeEtude,typeClient,dateEffective,dateReponse,delai,customFields}; }
+        else clientActivities.push({id:Date.now()+"_"+Math.random().toString(36),client,projet,chefProjet,statut,typeEtude,typeClient,dateEffective,dateReponse,delai,customFields});
+        await saveClientData(); closeClientModal(); renderAllClientViews();
+    }
+    
+    async function deleteCurrentClient(){ if(currentClientId && confirm("Supprimer ?")){ clientActivities=clientActivities.filter(c=>c.id!==currentClientId); await saveClientData(); closeClientModal(); renderAllClientViews(); } }
+    function closeClientModal(){ document.getElementById("clientModal").style.display="none"; currentClientId=null; }
+    function exportClientToExcel(){ const data = clientActivities.map(c=> { const row={"CLIENT":c.client,"PROJETS":c.projet,"CHEF DE PROJET":c.chefProjet,"STATUT":c.statut,"TYPE ETUDE":c.typeEtude,"DATE EFFECTIVE":c.dateEffective||"","DATE REPONSE":c.dateReponse||"","TYPE CLIENT":c.typeClient,"DELAI (j)":c.delai!==null?c.delai:""}; if(c.customFields) c.customFields.forEach(f=>{ row[`${f.label} (${f.type})`]=formatCustomFieldValue(f); }); return row; }); const ws = XLSX.utils.json_to_sheet(data); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Activites_Departement"); XLSX.writeFile(wb, `activites_departement_${currentUser}.xlsx`); }
+    function exportClientHtml(){ const blob=new Blob([document.getElementById("pageClients").cloneNode(true).outerHTML],{type:'text/html'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`activites_departement_${currentUser}.html`; a.click(); URL.revokeObjectURL(blob.href); }
+    async function resetClientData(){ if(confirm("Supprimer TOUTES les activités département ?")){ clientActivities=[]; await saveClientData(); renderAllClientViews(); } }
+    
+    function setTheme(t){ document.body.classList.remove('theme-light','theme-dark','theme-blue','theme-green'); document.body.classList.add(`theme-${t}`); localStorage.setItem('planning_theme',t); }
+    function loadTheme(){ const t=localStorage.getItem('planning_theme'); if(t) setTheme(t); else setTheme('light'); }
+
+    async function handleLogin(){ 
+        const u=document.getElementById("loginUsername").value.trim().toLowerCase(); 
+        const p=document.getElementById("loginPassword").value; 
+        if(VALID_USERS[u] && VALID_USERS[u]===p){ 
+            currentUser=u; 
+            document.getElementById("loginOverlay").style.display="none"; 
+            document.getElementById("appLayout").style.display="flex"; 
+            
+            // Chargement depuis localStorage (toujours disponible)
+            loadMembersLocal();
+            loadActivitiesLocal();
+            loadClientLocal();
+            
+            // Tentative de chargement depuis Firebase si disponible (optionnel)
+            if (firebaseAvailable) {
+                await loadFromFirestore();
+                await loadClientFromFirestore();
+                // Sauvegarde locale après sync
+                saveMembersLocal();
+                saveActivitiesLocal();
+                saveClientLocal();
+            }
+            
+            initCurrentMonday(); 
+            loadTheme(); 
+            updateWeekLabel(); 
+            renderAllClientViews(); 
+        } else { 
+            document.getElementById("loginError").innerText="Identifiants incorrects. Utilisez admin/admin"; 
+        } 
+    }
+    function handleLogout(){ currentUser=null; document.getElementById("loginOverlay").style.display="flex"; document.getElementById("appLayout").style.display="none"; }
+
+    function switchPage(pageId){ document.getElementById("pagePlanning").classList.remove("active"); document.getElementById("pageClients").classList.remove("active"); if(pageId==="planning") document.getElementById("pagePlanning").classList.add("active"); else document.getElementById("pageClients").classList.add("active"); document.querySelectorAll(".sidebar-nav li").forEach(li=>li.classList.remove("active")); document.querySelector(`.sidebar-nav li[data-page="${pageId}"]`).classList.add("active"); }
+
+    // EVENT LISTENERS
+    document.getElementById("loginBtn").addEventListener("click",handleLogin);
+    document.getElementById("logoutBtnSidebar").addEventListener("click",handleLogout);
+    document.getElementById("prevWeekBtn")?.addEventListener("click",()=>changeWeek(-1));
+    document.getElementById("nextWeekBtn")?.addEventListener("click",()=>changeWeek(1));
+    document.getElementById("resetBtn")?.addEventListener("click",resetAllData);
+    document.getElementById("exportBtn")?.addEventListener("click",exportHTML);
+    document.getElementById("addMemberBtn")?.addEventListener("click",addMember);
+    document.getElementById("openModalBtn")?.addEventListener("click",()=>{ if(TEAM_MEMBERS.length===0){ alert("Ajoutez des membres d'abord via la section Gestion des membres"); return; } populateMemberSelect(); document.getElementById("activityModal").style.display="flex"; document.getElementById("activityDate").value=new Date().toISOString().slice(0,10); document.getElementById("deleteActivityBtn").style.display="none"; document.getElementById("modalTitle").innerText="➕ Ajouter une activité"; });
+    document.getElementById("cancelModalBtn")?.addEventListener("click",closeModalAndRefresh);
+    document.getElementById("confirmActivityBtn")?.addEventListener("click",saveActivityFromModal);
+    document.getElementById("deleteActivityBtn")?.addEventListener("click",deleteCurrentActivity);
+    document.getElementById("openClientModalBtn")?.addEventListener("click",()=>openClientModal());
+    document.getElementById("saveClientBtn")?.addEventListener("click",saveClientFromModal);
+    document.getElementById("cancelClientBtn")?.addEventListener("click",closeClientModal);
+    document.getElementById("deleteClientBtn")?.addEventListener("click",deleteCurrentClient);
+    document.getElementById("addCustomFieldBtn")?.addEventListener("click",()=>addCustomFieldInput());
+    document.getElementById("exportClientExcelBtn")?.addEventListener("click",exportClientToExcel);
+    document.getElementById("exportClientHtmlBtn")?.addEventListener("click",exportClientHtml);
+    document.getElementById("resetClientDataBtn")?.addEventListener("click",resetClientData);
+    document.querySelectorAll(".sidebar-nav li").forEach(li=>li.addEventListener("click",()=>switchPage(li.getAttribute("data-page"))));
+    document.querySelectorAll('.theme-btn').forEach(btn=>btn.addEventListener('click',()=>setTheme(btn.getAttribute('data-theme'))));
+    window.addEventListener("click",(e)=>{ if(e.target===document.getElementById("activityModal")) closeModalAndRefresh(); if(e.target===document.getElementById("clientModal")) closeClientModal(); });
+</script>
+</body>
+</html>
